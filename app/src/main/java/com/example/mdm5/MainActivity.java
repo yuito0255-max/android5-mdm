@@ -17,7 +17,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public class MainActivity extends Activity {
-    private static final String DB_URL = "https://firebaseio.com";
+private static final String DB_URL = "https://my-mdm-db-c0a95-default-rtdb" + ".firebaseio.com";
     private DevicePolicyManager dpm;
     private ComponentName adminComponent;
     private String deviceId;
