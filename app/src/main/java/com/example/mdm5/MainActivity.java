@@ -10,7 +10,6 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -33,7 +32,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.text.SimpleDateFormat;
@@ -45,208 +43,205 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final String DB_URL = "https://my-mdm-db-c0a95-default-rtdb" + ".firebaseio.com";
-    private static final String ADMIN_PIN = "1234";
-
     private DevicePolicyManager dpm;
-    private ComponentName adminComponent;
-    private String deviceId;
+    private ComponentName admin;
+    private String devId;
     private Handler handler = new Handler();
 
-    private FrameLayout masterContainer;
-    private LinearLayout homeLayout;
-    private TextView topBarTv;
-    private GridLayout iconGrid;
-    private LinearLayout dockBar;
+    private TextView topBar, lockTitle, lockDesc, blockText;
+    private GridLayout grid;
+    private LinearLayout browserBox, lockBox;
+    private EditText urlBox;
+    private WebView web;
+    private boolean manualLock = false;
+    private String singleApp = "", lastCsv = "";
 
-    private LinearLayout browserOverlay;
-    private EditText urlInput;
-    private WebView webView;
-    private LinearLayout blockBanner;
-    private TextView blockUrlTv;
-
-    private LinearLayout lockOverlay;
-    private TextView lockTitleTv;
-    private TextView lockDescTv;
-
-    private boolean isManualLocked = false;
-    private String singleAppPkg = "";
-    private String lastAppsCsv = "";
-
-    private static final List BLOCKED_KEYWORDS = Arrays.asList(
-        "youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com",
-        "tiktok.com", "nicovideo.jp", "twitch.tv", "game", "manga", "2ch", "5ch"
+    private static final List BLOCKED = Arrays.asList(
+        "youtube", "youtu.be", "twitter", "x.com", "instagram",
+        "tiktok", "nicovideo", "twitch", "game", "manga", "2ch", "5ch"
     );
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
-
         dpm = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
-        adminComponent = new ComponentName(this, MyDeviceAdminReceiver.class);
-        deviceId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        admin = new ComponentName(this, MyDeviceAdminReceiver.class);
+        devId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        if (dpm.isAdminActive(admin)) dpm.setCameraDisabled(admin, false);
 
-        if (dpm.isAdminActive(adminComponent)) {
-            dpm.setCameraDisabled(adminComponent, false);
-        }
-
-        buildFullIpadExperience();
-        uploadInstalledAppsList();
-        loadAllowedApps("com.android.camera2,com.android.camera,com.android.calculator2,com.android.gallery3d");
-        registerDevice();
-        startPolling();
+        buildUI();
+        uploadApps();
+        renderApps("com.android.camera2,com.android.camera,com.android.calculator2,com.android.gallery3d");
+        String q = String.valueOf((char) 34);
+        patchDb("{" + q + "model" + q + ":" + q + Build.MODEL + q + "," + q + "status" + q + ":" + q + "online" + q + "," + q + "command" + q + ":" + q + "none" + q + "}");
+        loop();
     }
 
-    private void buildFullIpadExperience() {
-        masterContainer = new FrameLayout(this);
+    private void buildUI() {
+        FrameLayout root = new FrameLayout(this);
+        LinearLayout home = new LinearLayout(this);
+        home.setOrientation(LinearLayout.VERTICAL);
+        home.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{Color.parseColor("#0F172A"), Color.parseColor("#1D4ED8"), Color.parseColor("#60A5FA")}));
 
-        homeLayout = new LinearLayout(this);
-        homeLayout.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable wallpaper = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.parseColor("#0F172A"), Color.parseColor("#1D4ED8"), Color.parseColor("#60A5FA")});
-        homeLayout.setBackground(wallpaper);
+        topBar = new TextView(this);
+        topBar.setTextColor(Color.WHITE);
+        topBar.setTextSize(12);
+        topBar.setPadding(24, 10, 24, 10);
+        topBar.setBackgroundColor(Color.parseColor("#44000000"));
+        home.addView(topBar);
 
-        topBarTv = new TextView(this);
-        topBarTv.setTextColor(Color.WHITE);
-        topBarTv.setTextSize(12);
-        topBarTv.setTypeface(null, Typeface.BOLD);
-        topBarTv.setPadding(28, 10, 28, 10);
-        topBarTv.setBackgroundColor(Color.parseColor("#44000000"));
-        homeLayout.addView(topBarTv);
+        ScrollView sv = new ScrollView(this);
+        sv.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        grid = new GridLayout(this);
+        grid.setColumnCount(5);
+        grid.setPadding(36, 28, 36, 16);
+        sv.addView(grid);
+        home.addView(sv);
 
-        ScrollView scrollView = new ScrollView(this);
-        scrollView.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f));
-
-        iconGrid = new GridLayout(this);
-        iconGrid.setColumnCount(5);
-        iconGrid.setPadding(40, 32, 40, 20);
-        scrollView.addView(iconGrid);
-        homeLayout.addView(scrollView);
-
-        TextView supervisedNotice = new TextView(this);
-        supervisedNotice.setText("このタブレットは 〇〇教育委員会 によって監視・管理されています（24:00〜5:00利用制限）");
-        supervisedNotice.setTextColor(Color.parseColor("#E2E8F0"));
-        supervisedNotice.setTextSize(11);
-        supervisedNotice.setGravity(Gravity.CENTER);
-        supervisedNotice.setPadding(0, 4, 0, 10);
-        homeLayout.addView(supervisedNotice);
-
-        dockBar = new LinearLayout(this);
-        dockBar.setOrientation(LinearLayout.HORIZONTAL);
-        dockBar.setGravity(Gravity.CENTER);
-        dockBar.setPadding(24, 14, 24, 14);
+        LinearLayout dock = new LinearLayout(this);
         GradientDrawable dockBg = new GradientDrawable();
         dockBg.setColor(Color.parseColor("#55FFFFFF"));
         dockBg.setCornerRadius(36f);
-        dockBar.setBackground(dockBg);
-        LinearLayout.LayoutParams dockParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        dockParams.gravity = Gravity.CENTER_HORIZONTAL;
-        dockParams.setMargins(0, 0, 0, 20);
-        dockBar.setLayoutParams(dockParams);
+        dock.setBackground(dockBg);
+        dock.setPadding(20, 12, 20, 12);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-2, -2);
+        dp.gravity = Gravity.CENTER_HORIZONTAL;
+        dp.setMargins(0, 0, 0, 18);
+        dock.setLayoutParams(dp);
 
-        addDockButton("🌐", "学習ブラウザ", v -> openSchoolBrowser("https://google.co.jp"));
-        addDockButton("📷", "カメラ", v -> launchCameraApp());
-        addDockButton("⚙️", "設定(管理者)", v -> promptAdminSettings());
+        dock.addView(makeDock("🌐", "学習ブラウザ", v -> { browserBox.setVisibility(View.VISIBLE); openUrl("https://google.co.jp"); }));
+        dock.addView(makeDock("📷", "カメラ", v -> openCamera()));
+        dock.addView(makeDock("⚙️", "設定(管理者)", v -> showPin()));
+        home.addView(dock);
+        root.addView(home);
 
-        homeLayout.addView(dockBar);
-        masterContainer.addView(homeLayout);
+        browserBox = new LinearLayout(this);
+        browserBox.setOrientation(LinearLayout.VERTICAL);
+        browserBox.setBackgroundColor(Color.WHITE);
+        browserBox.setVisibility(View.GONE);
 
-        browserOverlay = new LinearLayout(this);
-        browserOverlay.setOrientation(LinearLayout.VERTICAL);
-        browserOverlay.setBackgroundColor(Color.WHITE);
-        browserOverlay.setVisibility(View.GONE);
-
-        LinearLayout navBar = new LinearLayout(this);
-        navBar.setOrientation(LinearLayout.HORIZONTAL);
-        navBar.setBackgroundColor(Color.parseColor("#F1F5F9"));
-        navBar.setPadding(16, 12, 16, 12);
-
-        Button closeBrowserBtn = new Button(this);
-        closeBrowserBtn.setText("🏠 ホームへ");
-        closeBrowserBtn.setOnClickListener(v -> browserOverlay.setVisibility(View.GONE));
-
-        urlInput = new EditText(this);
-        urlInput.setSingleLine(true);
-        urlInput.setText("https://google.co.jp");
-        urlInput.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
-
+        LinearLayout nav = new LinearLayout(this);
+        nav.setBackgroundColor(Color.parseColor("#F1F5F9"));
+        Button closeBtn = new Button(this);
+        closeBtn.setText("🏠");
+        closeBtn.setOnClickListener(v -> browserBox.setVisibility(View.GONE));
+        urlBox = new EditText(this);
+        urlBox.setSingleLine(true);
+        urlBox.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         Button goBtn = new Button(this);
         goBtn.setText("移動");
-        goBtn.setOnClickListener(v -> {
-            String u = urlInput.getText().toString().trim();
-            if (!u.startsWith("http")) u = "https://" + u;
-            loadFilteredUrl(u);
-        });
+        goBtn.setOnClickListener(v -> openUrl(urlBox.getText().toString()));
+        nav.addView(closeBtn); nav.addView(urlBox); nav.addView(goBtn);
+        browserBox.addView(nav);
 
-        navBar.addView(closeBrowserBtn);
-        navBar.addView(urlInput);
-        navBar.addView(goBtn);
-        browserOverlay.addView(navBar);
+        blockText = new TextView(this);
+        blockText.setTextSize(18);
+        blockText.setTextColor(Color.RED);
+        blockText.setGravity(Gravity.CENTER);
+        blockText.setPadding(40, 80, 40, 40);
+        blockText.setVisibility(View.GONE);
+        browserBox.addView(blockText);
 
-        blockBanner = new LinearLayout(this);
-        blockBanner.setOrientation(LinearLayout.VERTICAL);
-        blockBanner.setGravity(Gravity.CENTER);
-        blockBanner.setBackgroundColor(Color.parseColor("#FEF2F2"));
-        blockBanner.setPadding(40, 40, 40, 40);
-        blockBanner.setVisibility(View.GONE);
-        blockBanner.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
-
-        TextView blockTitle = new TextView(this);
-        blockTitle.setText("🚫 アクセスが制限されています");
-        blockTitle.setTextSize(22);
-        blockTitle.setTypeface(null, Typeface.BOLD);
-        blockTitle.setTextColor(Color.parseColor("#991B1B"));
-        blockTitle.setGravity(Gravity.CENTER);
-        blockBanner.addView(blockTitle);
-
-        blockUrlTv = new TextView(this);
-        blockUrlTv.setTextSize(14);
-        blockUrlTv.setTextColor(Color.parseColor("#7F1D1D"));
-        blockUrlTv.setGravity(Gravity.CENTER);
-        blockUrlTv.setPadding(0, 16, 0, 0);
-        blockBanner.addView(blockUrlTv);
-
-        browserOverlay.addView(blockBanner);
-
-        webView = new WebView(this);
-        webView.getSettings().setJavaScriptEnabled(true);
-        webView.setWebViewClient(new WebViewClient() {
+        web = new WebView(this);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.setWebViewClient(new WebViewClient() {
             @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (isUrlBlocked(url)) {
-                    showBlockedPage(url);
-                    return true;
-                }
-                urlInput.setText(url);
-                return false;
+            public boolean shouldOverrideUrlLoading(WebView v, String u) {
+                if (isBlocked(u)) { showBlock(u); return true; }
+                urlBox.setText(u); return false;
             }
         });
-        browserOverlay.addView(webView, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
-        masterContainer.addView(browserOverlay);
+        browserBox.addView(web, new LinearLayout.LayoutParams(-1, -1));
+        root.addView(browserBox);
 
-        lockOverlay = new LinearLayout(this);
-        lockOverlay.setOrientation(LinearLayout.VERTICAL);
-        lockOverlay.setGravity(Gravity.CENTER);
-        lockOverlay.setBackgroundColor(Color.parseColor("#F8FAFC"));
-        lockOverlay.setPadding(60, 60, 60, 60);
-        lockOverlay.setVisibility(View.GONE);
+        lockBox = new LinearLayout(this);
+        lockBox.setOrientation(LinearLayout.VERTICAL);
+        lockBox.setGravity(Gravity.CENTER);
+        lockBox.setBackgroundColor(Color.parseColor("#F8FAFC"));
+        lockBox.setPadding(50, 50, 50, 50);
+        lockBox.setVisibility(View.GONE);
 
-        TextView lockIcon = new TextView(this);
-        lockIcon.setText("🔒");
-        lockIcon.setTextSize(56);
-        lockIcon.setGravity(Gravity.CENTER);
-        lockOverlay.addView(lockIcon);
+        lockTitle = new TextView(this);
+        lockTitle.setTextSize(22);
+        lockTitle.setTypeface(null, Typeface.BOLD);
+        lockTitle.setTextColor(Color.BLACK);
+        lockTitle.setGravity(Gravity.CENTER);
+        lockDesc = new TextView(this);
+        lockDesc.setTextSize(15);
+        lockDesc.setTextColor(Color.DKGRAY);
+        lockDesc.setGravity(Gravity.CENTER);
+        lockDesc.setPadding(0, 20, 0, 0);
+        lockBox.addView(lockTitle);
+        lockBox.addView(lockDesc);
+        root.addView(lockBox);
 
-        lockTitleTv = new TextView(this);
-        lockTitleTv.setTextSize(24);
-        lockTitleTv.setTypeface(null, Typeface.BOLD);
-        lockTitleTv.setTextColor(Color.parseColor("#0F172A"));
-        lockTitleTv.setGravity(Gravity.CENTER);
-        lockTitleTv.setPadding(0, 24, 0, 16);
-        lockOverlay.addView(lockTitleTv);
+        setContentView(root);
+    }
 
-        lockDescTv = new TextView(this);
+    private LinearLayout makeDock(String emoji, String title, View.OnClickListener l) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(24, 6, 24, 6);
+        TextView icon = new TextView(this);
+        icon.setText(emoji); icon.setTextSize(26); icon.setGravity(Gravity.CENTER);
+        TextView label = new TextView(this);
+        label.setText(title); label.setTextColor(Color.WHITE); label.setTextSize(11); label.setGravity(Gravity.CENTER);
+        box.addView(icon); box.addView(label);
+        box.setOnClickListener(l);
+        return box;
+    }
+
+    private void showPin() {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setHint("管理者パスコード (1234)");
+        new AlertDialog.Builder(this)
+            .setTitle("🔒 機能制限パスコード")
+            .setMessage("設定を開くには学校管理者のパスコードを入力してください。")
+            .setView(input)
+            .setPositiveButton("解除", (d, w) -> {
+                if ("1234".equals(input.getText().toString())) startActivity(new Intent(Settings.ACTION_SETTINGS));
+                else Toast.makeText(this, "パスコードが違います", Toast.LENGTH_SHORT).show();
+            })
+            .setNegativeButton("キャンセル", null).show();
+    }
+
+    private boolean isBlocked(String u) {
+        String low = u.toLowerCase();
+        for (Object w : BLOCKED) if (low.contains(w.toString())) return true;
+        return false;
+    }
+
+    private void openUrl(String u) {
+        if (!u.startsWith("http")) u = "https://" + u;
+        urlBox.setText(u);
+        if (isBlocked(u)) showBlock(u);
+        else { blockText.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); web.loadUrl(u); }
+    }
+
+    private void showBlock(String u) {
+        web.setVisibility(View.GONE);
+        blockText.setVisibility(View.VISIBLE);
+        blockText.setText("🚫 アクセス制限\n\nこのサイトは学校のポリシーにより禁止されています。\n" + u);
+    }
+
+    private void openCamera() {
+        PackageManager pm = getPackageManager();
+        for (Object p : Arrays.asList("com.android.camera2", "com.android.camera")) {
+            Intent i = pm.getLaunchIntentForPackage(p.toString());
+            if (i != null) { startActivity(i); return; }
+        }
+        startActivity(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE));
+    }
+
+    private void refresh() {
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String t = new SimpleDateFormat("M/d(E) HH:mm", Locale.JAPAN).format(new Date());
+        boolean night = (h >= 0 && h < 5);
+        boolean locked = manualLock || night;
+        topBar.setText(t + "  |  🏫 監視対象iPad (カメラ常時許可 / 24:00〜5:00休止)");
+
+ー
