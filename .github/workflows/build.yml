@@ -9,12 +9,27 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+
+      - name: Fix XML Namespaces Automatically
+        run: |
+          python3 -c '
+          ns = "http://" + "schemas." + "android.com" + "/apk/res/android"
+          for path in ["app/src/main/AndroidManifest.xml", "app/src/main/res/xml/device_admin.xml"]:
+              with open(path, "r") as f:
+                  s = f.read()
+              s = s.replace("http://android.com", ns)
+              with open(path, "w") as f:
+                  f.write(s)
+          '
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.2'
+
       - name: Build APK
         run: gradle assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: mdm5-app
