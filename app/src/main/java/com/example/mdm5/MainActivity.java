@@ -20,7 +20,6 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
-import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -45,7 +44,7 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final String DB_URL = "https://my-mdm-db-c0a95-default-rtdb" + ".firebaseio.com";
-    private static final String ADMIN_PIN = "1234"; // 設定画面を開くための管理者パスコード
+    private static final String ADMIN_PIN = "1234";
 
     private DevicePolicyManager dpm;
     private ComponentName adminComponent;
@@ -58,12 +57,10 @@ public class MainActivity extends Activity {
     private GridLayout iconGrid;
     private LinearLayout dockBar;
 
-    // 学校専用Webフィルタリングブラウザ画面
     private LinearLayout browserOverlay;
     private EditText urlInput;
     private WebView webView;
 
-    // 学校iPad風 ロック画面
     private LinearLayout lockOverlay;
     private TextView lockTitleTv;
     private TextView lockDescTv;
@@ -72,8 +69,7 @@ public class MainActivity extends Activity {
     private String singleAppPkg = "";
     private String lastAppsCsv = "";
 
-    // ブロックするURLキーワード（学校Webフィルタリング再現）
-    private static final String[] BLOCKED_KEYWORDS = {
+    private static final String[] BLOCKED_KEYWORDS = new String[]{
         "youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com",
         "tiktok.com", "nicovideo.jp", "twitch.tv", "game", "manga", "2ch", "5ch"
     };
@@ -90,7 +86,7 @@ public class MainActivity extends Activity {
         deviceId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
 
         if (dpm.isAdminActive(adminComponent)) {
-            dpm.setCameraDisabled(adminComponent, false); // カメラは常に許可
+            dpm.setCameraDisabled(adminComponent, false);
         }
 
         buildFullIpadExperience();
@@ -103,9 +99,6 @@ public class MainActivity extends Activity {
     private void buildFullIpadExperience() {
         masterContainer = new FrameLayout(this);
 
-        // ==========================================
-        // 1. iPadOS風 ホーム画面（壁紙＋グリッド＋Dock）
-        // ==========================================
         homeLayout = new LinearLayout(this);
         homeLayout.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable wallpaper = new GradientDrawable(
@@ -113,7 +106,6 @@ public class MainActivity extends Activity {
                 new int[]{Color.parseColor("#0F172A"), Color.parseColor("#1D4ED8"), Color.parseColor("#60A5FA")});
         homeLayout.setBackground(wallpaper);
 
-        // 上部iPadOSステータスバー
         topBarTv = new TextView(this);
         topBarTv.setTextColor(Color.WHITE);
         topBarTv.setTextSize(12);
@@ -122,7 +114,6 @@ public class MainActivity extends Activity {
         topBarTv.setBackgroundColor(Color.parseColor("#44000000"));
         homeLayout.addView(topBarTv);
 
-        // アプリアイコングリッド
         ScrollView scrollView = new ScrollView(this);
         LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f);
@@ -134,7 +125,6 @@ public class MainActivity extends Activity {
         scrollView.addView(iconGrid);
         homeLayout.addView(scrollView);
 
-        // 監視対象デバイス表示（iPadOS設定/ロック画面風の文言）
         TextView supervisedNotice = new TextView(this);
         supervisedNotice.setText("このタブレットは 〇〇教育委員会 によって監視・管理されています（24:00〜5:00利用制限）");
         supervisedNotice.setTextColor(Color.parseColor("#E2E8F0"));
@@ -143,7 +133,6 @@ public class MainActivity extends Activity {
         supervisedNotice.setPadding(0, 4, 0, 10);
         homeLayout.addView(supervisedNotice);
 
-        // 下部 iPadOS風 角丸半透明Dockバー
         dockBar = new LinearLayout(this);
         dockBar.setOrientation(LinearLayout.HORIZONTAL);
         dockBar.setGravity(Gravity.CENTER);
@@ -158,7 +147,6 @@ public class MainActivity extends Activity {
         dockParams.setMargins(0, 0, 0, 20);
         dockBar.setLayoutParams(dockParams);
 
-        // Dockに固定する学校標準アプリ（Safari風フィルタリングブラウザ / カメラ / 設定）
         addDockButton("🌐", "学習ブラウザ", v -> openSchoolBrowser("https://google.co.jp"));
         addDockButton("📷", "カメラ", v -> launchCameraApp());
         addDockButton("⚙️", "設定(管理者)", v -> promptAdminSettings());
@@ -166,9 +154,6 @@ public class MainActivity extends Activity {
         homeLayout.addView(dockBar);
         masterContainer.addView(homeLayout);
 
-        // ==========================================
-        // 2. 学校専用 Webフィルタリングブラウザ（i-FILTER再現）
-        // ==========================================
         browserOverlay = new LinearLayout(this);
         browserOverlay.setOrientation(LinearLayout.VERTICAL);
         browserOverlay.setBackgroundColor(Color.WHITE);
@@ -219,9 +204,6 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
         masterContainer.addView(browserOverlay);
 
-        // ==========================================
-        // 3. 学校iPad風 監視ロック画面（24:00〜5:00 / 遠隔ロック）
-        // ==========================================
         lockOverlay = new LinearLayout(this);
         lockOverlay.setOrientation(LinearLayout.VERTICAL);
         lockOverlay.setGravity(Gravity.CENTER);
@@ -253,3 +235,23 @@ public class MainActivity extends Activity {
         setContentView(masterContainer);
     }
 
+    private void addDockButton(String emoji, String title, View.OnClickListener listener) {
+        LinearLayout btnLayout = new LinearLayout(this);
+        btnLayout.setOrientation(LinearLayout.VERTICAL);
+        btnLayout.setGravity(Gravity.CENTER);
+        btnLayout.setPadding(24, 6, 24, 6);
+
+        TextView iconTv = new TextView(this);
+        iconTv.setText(emoji);
+        iconTv.setTextSize(28);
+        iconTv.setGravity(Gravity.CENTER);
+
+        TextView labelTv = new TextView(this);
+        labelTv.setText(title);
+        labelTv.setTextColor(Color.WHITE);
+        labelTv.setTextSize(11);
+        labelTv.setTypeface(null, Typeface.BOLD);
+        labelTv.setGravity(Gravity.CENTER);
+
+        btnLayout.addView(iconTv);
+        btnLayout.addView(labelTv);
