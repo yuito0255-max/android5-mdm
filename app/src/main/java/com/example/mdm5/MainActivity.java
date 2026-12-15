@@ -61,6 +61,8 @@ public class MainActivity extends Activity {
     private LinearLayout browserOverlay;
     private EditText urlInput;
     private WebView webView;
+    private LinearLayout blockBanner;
+    private TextView blockUrlTv;
 
     private LinearLayout lockOverlay;
     private TextView lockTitleTv;
@@ -70,7 +72,7 @@ public class MainActivity extends Activity {
     private String singleAppPkg = "";
     private String lastAppsCsv = "";
 
-    private static final List<String> BLOCKED_KEYWORDS = Arrays.asList(
+    private static final List BLOCKED_KEYWORDS = Arrays.asList(
         "youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com",
         "tiktok.com", "nicovideo.jp", "twitch.tv", "game", "manga", "2ch", "5ch"
     );
@@ -183,6 +185,32 @@ public class MainActivity extends Activity {
         navBar.addView(goBtn);
         browserOverlay.addView(navBar);
 
+        blockBanner = new LinearLayout(this);
+        blockBanner.setOrientation(LinearLayout.VERTICAL);
+        blockBanner.setGravity(Gravity.CENTER);
+        blockBanner.setBackgroundColor(Color.parseColor("#FEF2F2"));
+        blockBanner.setPadding(40, 40, 40, 40);
+        blockBanner.setVisibility(View.GONE);
+        blockBanner.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+
+        TextView blockTitle = new TextView(this);
+        blockTitle.setText("🚫 アクセスが制限されています");
+        blockTitle.setTextSize(22);
+        blockTitle.setTypeface(null, Typeface.BOLD);
+        blockTitle.setTextColor(Color.parseColor("#991B1B"));
+        blockTitle.setGravity(Gravity.CENTER);
+        blockBanner.addView(blockTitle);
+
+        blockUrlTv = new TextView(this);
+        blockUrlTv.setTextSize(14);
+        blockUrlTv.setTextColor(Color.parseColor("#7F1D1D"));
+        blockUrlTv.setGravity(Gravity.CENTER);
+        blockUrlTv.setPadding(0, 16, 0, 0);
+        blockBanner.addView(blockUrlTv);
+
+        browserOverlay.addView(blockBanner);
+
         webView = new WebView(this);
         webView.getSettings().setJavaScriptEnabled(true);
         webView.setWebViewClient(new WebViewClient() {
@@ -222,37 +250,3 @@ public class MainActivity extends Activity {
         lockOverlay.addView(lockTitleTv);
 
         lockDescTv = new TextView(this);
-        lockDescTv.setTextSize(15);
-        lockDescTv.setTextColor(Color.parseColor("#475569"));
-        lockDescTv.setGravity(Gravity.CENTER);
-        lockOverlay.addView(lockDescTv);
-
-        masterContainer.addView(lockOverlay);
-        setContentView(masterContainer);
-    }
-
-    private void addDockButton(String emoji, String title, View.OnClickListener listener) {
-        LinearLayout btnLayout = new LinearLayout(this);
-        btnLayout.setOrientation(LinearLayout.VERTICAL);
-        btnLayout.setGravity(Gravity.CENTER);
-        btnLayout.setPadding(24, 6, 24, 6);
-
-        TextView iconTv = new TextView(this);
-        iconTv.setText(emoji);
-        iconTv.setTextSize(28);
-        iconTv.setGravity(Gravity.CENTER);
-
-        TextView labelTv = new TextView(this);
-        labelTv.setText(title);
-        labelTv.setTextColor(Color.WHITE);
-        labelTv.setTextSize(11);
-        labelTv.setTypeface(null, Typeface.BOLD);
-        labelTv.setGravity(Gravity.CENTER);
-
-        btnLayout.addView(iconTv);
-        btnLayout.addView(labelTv);
-        btnLayout.setOnClickListener(listener);
-        dockBar.addView(btnLayout);
-    }
-
-    private void openSchoolBrowser(String url) {
