@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My MDM 管理コンソール</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; color: #222; }
+    h1 { font-size: 22px; margin-bottom: 16px; }
+    .card { background: white; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .btn { padding: 12px 18px; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; color: white; margin-right: 8px; margin-top: 8px; }
+    .btn:active { opacity: 0.8; }
+    .btn-lock { background: #e53935; }
+    .btn-unlock { background: #43a047; }
+    .btn-qr { background: #1e88e5; width: 100%; }
+    .status { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; background: #e8f5e9; color: #2e7d32; margin-left: 8px; }
+    #qr-area { display: none; text-align: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid #eee; }
+  </style>
+</head>
+<body>
+
+  <h1>📱 MDM デバイス管理コンソール</h1>
+
+  <div class="card">
+    <button class="btn btn-qr" onclick="toggleQR()">＋ 新規端末追加用 QRコードを表示 / 非表示</button>
+    <div id="qr-area">
+      <p style="font-size: 14px; color: #555;">追加したいAndroid端末のカメラで読み取ってインストールしてください</p>
+      <img id="qr-img" src="" alt="QR Code" style="border: 1px solid #ddd; padding: 10px; border-radius: 8px; background: white;">
+    </div>
+  </div>
+
+  <div id="device-list">端末データを読み込み中...</div>
+
+  <script>
+    const DB_URL = "https://my-mdm-db-c0a95-default-rtdb" + ".firebaseio.com";
+    // ▼ ここにGoogleドライブのAPK共有リンクを貼り付けてください
+    const APK_URL = "ここにGoogleドライブのリンクを貼り付け";
+
+    function toggleQR() {
+      const area = document.getElementById("qr-area");
+      const img = document.getElementById("qr-img");
+      if (area.style.display === "none" || area.style.display === "") {
+        const qrApi = "https://qrserver.com" + "/v1/create-qr-code/?size=220x220&data=";
+        img.src = qrApi + encodeURIComponent(APK_URL);
+        area.style.display = "block";
+      } else {
+        area.style.display = "none";
+      }
+    }
+
+    async function loadDevices() {
+      try {
+        const res = await fetch(DB_URL + "/devices.json");
+        const data = await res.json();
+        const list = document.getElementById("device-list");
+        list.innerHTML = "";
+
+        if (!data) {
+          list.innerHTML = "<div class='card'>登録されている端末はまだありません。</div>";
+          return;
+        }
+
+        for (const [id, info] of Object.entries(data)) {
+          const div = document.createElement("div");
+          div.className = "card";
+          div.innerHTML = `
+            <div style="margin-bottom: 8px;">
+              <strong style="font-size: 19px;">${info.model || "Android端末"}</strong>
+              <span class="status">${info.status || "online"}</span>
+              <div style="font-size: 12px; color: #666; margin-top: 4px;">端末ID: ${id}</div>
+            </div>
+            <div>
+              <button class="btn btn-lock" onclick="sendCommand('${id}', 'lock')">🔒 画面ロック</button>
+              <button class="btn btn-unlock" onclick="sendCommand('${id}', 'unlock')">🔓 ロック解除</button>
+            </div>
+          `;
+          list.appendChild(div);
+        }
+      } catch (e) {
+        document.getElementById("device-list").innerHTML = "<div class='card'>読み込みエラー: " + e + "</div>";
+      }
+    }
+
+    async function sendCommand(deviceId, cmd) {
+      await fetch(DB_URL + "/devices/" + deviceId + "/command.json", {
+        method: "PUT",
+        body: JSON.stringify(cmd)
+      });
+      const label = cmd === "lock" ? "🔒 ロック指令" : "🔓 ロック解除指令";
+      alert(label + "を送信しました！（3秒以内に反映されます）");
+    }
+
+    loadDevices();
+    setInterval(loadDevices, 5000);
+  </script>
+</body>
+</html>
