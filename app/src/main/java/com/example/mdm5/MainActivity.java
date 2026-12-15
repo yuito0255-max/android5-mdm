@@ -78,9 +78,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
         dpm = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
         adminComponent = new ComponentName(this, MyDeviceAdminReceiver.class);
@@ -116,9 +114,7 @@ public class MainActivity extends Activity {
         homeLayout.addView(topBarTv);
 
         ScrollView scrollView = new ScrollView(this);
-        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f);
-        scrollView.setLayoutParams(scrollParams);
+        scrollView.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f));
 
         iconGrid = new GridLayout(this);
         iconGrid.setColumnCount(5);
@@ -172,8 +168,7 @@ public class MainActivity extends Activity {
         urlInput = new EditText(this);
         urlInput.setSingleLine(true);
         urlInput.setText("https://google.co.jp");
-        LinearLayout.LayoutParams urlParams = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
-        urlInput.setLayoutParams(urlParams);
+        urlInput.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
 
         Button goBtn = new Button(this);
         goBtn.setText("移動");
@@ -256,3 +251,8 @@ public class MainActivity extends Activity {
 
         btnLayout.addView(iconTv);
         btnLayout.addView(labelTv);
+        btnLayout.setOnClickListener(listener);
+        dockBar.addView(btnLayout);
+    }
+
+    private void openSchoolBrowser(String url) {
