@@ -9,16 +9,29 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.GridLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -27,210 +40,216 @@ import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final String DB_URL = "https://my-mdm-db-c0a95-default-rtdb" + ".firebaseio.com";
+    private static final String ADMIN_PIN = "1234"; // 設定画面を開くための管理者パスコード
+
     private DevicePolicyManager dpm;
     private ComponentName adminComponent;
     private String deviceId;
     private Handler handler = new Handler();
-    private TextView statusTv;
-    private LinearLayout appListLayout;
-    private LinearLayout rootLayout;
+
+    private FrameLayout masterContainer;
+    private LinearLayout homeLayout;
+    private TextView topBarTv;
+    private GridLayout iconGrid;
+    private LinearLayout dockBar;
+
+    // 学校専用Webフィルタリングブラウザ画面
+    private LinearLayout browserOverlay;
+    private EditText urlInput;
+    private WebView webView;
+
+    // 学校iPad風 ロック画面
+    private LinearLayout lockOverlay;
+    private TextView lockTitleTv;
+    private TextView lockDescTv;
+
     private boolean isManualLocked = false;
+    private String singleAppPkg = "";
     private String lastAppsCsv = "";
+
+    // ブロックするURLキーワード（学校Webフィルタリング再現）
+    private static final String[] BLOCKED_KEYWORDS = {
+        "youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com",
+        "tiktok.com", "nicovideo.jp", "twitch.tv", "game", "manga", "2ch", "5ch"
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        rootLayout = new LinearLayout(this);
-        rootLayout.setOrientation(LinearLayout.VERTICAL);
-        rootLayout.setBackgroundColor(Color.parseColor("#F1F5F9"));
-        rootLayout.setPadding(36, 36, 36, 36);
-
-        statusTv = new TextView(this);
-        statusTv.setTextSize(16);
-        statusTv.setTextColor(Color.parseColor("#1E293B"));
-        statusTv.setPadding(0, 0, 0, 24);
-        rootLayout.addView(statusTv);
-
-        ScrollView scrollView = new ScrollView(this);
-        appListLayout = new LinearLayout(this);
-        appListLayout.setOrientation(LinearLayout.VERTICAL);
-        scrollView.addView(appListLayout);
-        rootLayout.addView(scrollView);
-
-        setContentView(rootLayout);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
         dpm = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
         adminComponent = new ComponentName(this, MyDeviceAdminReceiver.class);
         deviceId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
 
-        // カメラは常に許可
         if (dpm.isAdminActive(adminComponent)) {
-            dpm.setCameraDisabled(adminComponent, false);
+            dpm.setCameraDisabled(adminComponent, false); // カメラは常に許可
         }
 
-        updatePolicyAndUI();
-        loadAllowedApps("com.android.camera2,com.android.camera,com.android.calculator2,com.android.browser");
+        buildFullIpadExperience();
+        uploadInstalledAppsList();
+        loadAllowedApps("com.android.camera2,com.android.camera,com.android.calculator2,com.android.gallery3d");
         registerDevice();
         startPolling();
     }
 
-    private void updatePolicyAndUI() {
-        Calendar cal = Calendar.getInstance();
-        int hour = cal.get(Calendar.HOUR_OF_DAY);
-        boolean isNightRestricted = (hour >= 0 && hour < 5); // 24:00〜5:00は自動ロック
-        boolean currentlyLocked = isManualLocked || isNightRestricted;
+    private void buildFullIpadExperience() {
+        masterContainer = new FrameLayout(this);
 
-        if (currentlyLocked) {
-            rootLayout.setBackgroundColor(Color.parseColor("#0F172A"));
-            statusTv.setTextColor(Color.parseColor("#F87171"));
-            statusTv.setGravity(Gravity.CENTER);
-            if (isNightRestricted && !isManualLocked) {
-                statusTv.setText("\n\n🌙 夜間利用制限中 (24:00〜5:00)\n\nこの時間帯はタブレットを使用できません。\n朝5:00になると自動的に解除されます。");
-            } else {
-                statusTv.setText("\n\n🔒 管理者によりロックされています\n\n先生の解除操作をお待ちください。");
-            }
-            appListLayout.setVisibility(View.GONE);
-        } else {
-            rootLayout.setBackgroundColor(Color.parseColor("#F1F5F9"));
-            statusTv.setTextColor(Color.parseColor("#1E293B"));
-            statusTv.setGravity(Gravity.LEFT);
-            appListLayout.setVisibility(View.VISIBLE);
-            statusTv.setText("🏫 School MDM 学習用ホーム\n"
-                + "管理状態: " + (dpm.isAdminActive(adminComponent) ? "✅ 保護中" : "⚠️ 権限未許可") + "  |  📷 カメラ: 常時許可\n"
-                + "利用可能時間: 5:00〜24:00 (24:00〜5:00 自動ロック)\n"
-                + "━━━━━━━━━━━━━━━━━━━━");
-        }
-        reportHeartbeat(currentlyLocked ? "locked" : "normal");
-    }
+        // ==========================================
+        // 1. iPadOS風 ホーム画面（壁紙＋グリッド＋Dock）
+        // ==========================================
+        homeLayout = new LinearLayout(this);
+        homeLayout.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable wallpaper = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.parseColor("#0F172A"), Color.parseColor("#1D4ED8"), Color.parseColor("#60A5FA")});
+        homeLayout.setBackground(wallpaper);
 
-    private void loadAllowedApps(String allowedPackagesCsv) {
-        if (allowedPackagesCsv.equals(lastAppsCsv)) return;
-        lastAppsCsv = allowedPackagesCsv;
+        // 上部iPadOSステータスバー
+        topBarTv = new TextView(this);
+        topBarTv.setTextColor(Color.WHITE);
+        topBarTv.setTextSize(12);
+        topBarTv.setTypeface(null, Typeface.BOLD);
+        topBarTv.setPadding(28, 10, 28, 10);
+        topBarTv.setBackgroundColor(Color.parseColor("#44000000"));
+        homeLayout.addView(topBarTv);
 
-        runOnUiThread(() -> {
-            appListLayout.removeAllViews();
-            PackageManager pm = getPackageManager();
-            String[] pkgs = allowedPackagesCsv.split(",");
-            for (String pkg : pkgs) {
-                pkg = pkg.trim();
-                if (pkg.isEmpty()) continue;
-                try {
-                    ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
-                    String appName = pm.getApplicationLabel(ai).toString();
-                    Button btn = new Button(this);
-                    btn.setText("📱  " + appName);
-                    btn.setTextSize(17);
-                    btn.setPadding(24, 24, 24, 24);
-                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                    params.setMargins(0, 0, 0, 16);
-                    btn.setLayoutParams(params);
+        // アプリアイコングリッド
+        ScrollView scrollView = new ScrollView(this);
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f);
+        scrollView.setLayoutParams(scrollParams);
 
-                    final String targetPkg = pkg;
-                    btn.setOnClickListener(v -> {
-                        Intent launch = pm.getLaunchIntentForPackage(targetPkg);
-                        if (launch != null) startActivity(launch);
-                    });
-                    appListLayout.addView(btn);
-                } catch (Exception ignored) {}
+        iconGrid = new GridLayout(this);
+        iconGrid.setColumnCount(5);
+        iconGrid.setPadding(40, 32, 40, 20);
+        scrollView.addView(iconGrid);
+        homeLayout.addView(scrollView);
+
+        // 監視対象デバイス表示（iPadOS設定/ロック画面風の文言）
+        TextView supervisedNotice = new TextView(this);
+        supervisedNotice.setText("このタブレットは 〇〇教育委員会 によって監視・管理されています（24:00〜5:00利用制限）");
+        supervisedNotice.setTextColor(Color.parseColor("#E2E8F0"));
+        supervisedNotice.setTextSize(11);
+        supervisedNotice.setGravity(Gravity.CENTER);
+        supervisedNotice.setPadding(0, 4, 0, 10);
+        homeLayout.addView(supervisedNotice);
+
+        // 下部 iPadOS風 角丸半透明Dockバー
+        dockBar = new LinearLayout(this);
+        dockBar.setOrientation(LinearLayout.HORIZONTAL);
+        dockBar.setGravity(Gravity.CENTER);
+        dockBar.setPadding(24, 14, 24, 14);
+        GradientDrawable dockBg = new GradientDrawable();
+        dockBg.setColor(Color.parseColor("#55FFFFFF"));
+        dockBg.setCornerRadius(36f);
+        dockBar.setBackground(dockBg);
+        LinearLayout.LayoutParams dockParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dockParams.gravity = Gravity.CENTER_HORIZONTAL;
+        dockParams.setMargins(0, 0, 0, 20);
+        dockBar.setLayoutParams(dockParams);
+
+        // Dockに固定する学校標準アプリ（Safari風フィルタリングブラウザ / カメラ / 設定）
+        addDockButton("🌐", "学習ブラウザ", v -> openSchoolBrowser("https://google.co.jp"));
+        addDockButton("📷", "カメラ", v -> launchCameraApp());
+        addDockButton("⚙️", "設定(管理者)", v -> promptAdminSettings());
+
+        homeLayout.addView(dockBar);
+        masterContainer.addView(homeLayout);
+
+        // ==========================================
+        // 2. 学校専用 Webフィルタリングブラウザ（i-FILTER再現）
+        // ==========================================
+        browserOverlay = new LinearLayout(this);
+        browserOverlay.setOrientation(LinearLayout.VERTICAL);
+        browserOverlay.setBackgroundColor(Color.WHITE);
+        browserOverlay.setVisibility(View.GONE);
+
+        LinearLayout navBar = new LinearLayout(this);
+        navBar.setOrientation(LinearLayout.HORIZONTAL);
+        navBar.setBackgroundColor(Color.parseColor("#F1F5F9"));
+        navBar.setPadding(16, 12, 16, 12);
+
+        Button closeBrowserBtn = new Button(this);
+        closeBrowserBtn.setText("🏠 ホームへ");
+        closeBrowserBtn.setOnClickListener(v -> browserOverlay.setVisibility(View.GONE));
+
+        urlInput = new EditText(this);
+        urlInput.setSingleLine(true);
+        urlInput.setText("https://google.co.jp");
+        LinearLayout.LayoutParams urlParams = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
+        urlInput.setLayoutParams(urlParams);
+
+        Button goBtn = new Button(this);
+        goBtn.setText("移動");
+        goBtn.setOnClickListener(v -> {
+            String u = urlInput.getText().toString().trim();
+            if (!u.startsWith("http")) u = "https://" + u;
+            loadFilteredUrl(u);
+        });
+
+        navBar.addView(closeBrowserBtn);
+        navBar.addView(urlInput);
+        navBar.addView(goBtn);
+        browserOverlay.addView(navBar);
+
+        webView = new WebView(this);
+        webView.getSettings().setJavaScriptEnabled(true);
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                if (isUrlBlocked(url)) {
+                    showBlockedPage(url);
+                    return true;
+                }
+                urlInput.setText(url);
+                return false;
             }
         });
+        browserOverlay.addView(webView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        masterContainer.addView(browserOverlay);
+
+        // ==========================================
+        // 3. 学校iPad風 監視ロック画面（24:00〜5:00 / 遠隔ロック）
+        // ==========================================
+        lockOverlay = new LinearLayout(this);
+        lockOverlay.setOrientation(LinearLayout.VERTICAL);
+        lockOverlay.setGravity(Gravity.CENTER);
+        lockOverlay.setBackgroundColor(Color.parseColor("#F8FAFC"));
+        lockOverlay.setPadding(60, 60, 60, 60);
+        lockOverlay.setVisibility(View.GONE);
+
+        TextView lockIcon = new TextView(this);
+        lockIcon.setText("🔒");
+        lockIcon.setTextSize(56);
+        lockIcon.setGravity(Gravity.CENTER);
+        lockOverlay.addView(lockIcon);
+
+        lockTitleTv = new TextView(this);
+        lockTitleTv.setTextSize(24);
+        lockTitleTv.setTypeface(null, Typeface.BOLD);
+        lockTitleTv.setTextColor(Color.parseColor("#0F172A"));
+        lockTitleTv.setGravity(Gravity.CENTER);
+        lockTitleTv.setPadding(0, 24, 0, 16);
+        lockOverlay.addView(lockTitleTv);
+
+        lockDescTv = new TextView(this);
+        lockDescTv.setTextSize(15);
+        lockDescTv.setTextColor(Color.parseColor("#475569"));
+        lockDescTv.setGravity(Gravity.CENTER);
+        lockOverlay.addView(lockDescTv);
+
+        masterContainer.addView(lockOverlay);
+        setContentView(masterContainer);
     }
 
-    private void registerDevice() {
-        new Thread(() -> {
-            try {
-                URL url = new URL(DB_URL + "/devices/" + deviceId + ".json");
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("PATCH");
-                conn.setDoOutput(true);
-                String json = "{\"model\":\"" + Build.MODEL + "\",\"status\":\"online\",\"command\":\"none\"}";
-                OutputStream os = conn.getOutputStream();
-                os.write(json.getBytes("UTF-8"));
-                os.close();
-                conn.getResponseCode();
-            } catch (Exception e) { e.printStackTrace(); }
-        }).start();
-    }
-
-    private void reportHeartbeat(String lockState) {
-        new Thread(() -> {
-            try {
-                String now = new SimpleDateFormat("HH:mm:ss", Locale.JAPAN).format(new Date());
-                URL url = new URL(DB_URL + "/devices/" + deviceId + ".json");
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("PATCH");
-                conn.setDoOutput(true);
-                String json = "{\"lock_state\":\"" + lockState + "\",\"last_seen\":\"" + now + "\"}";
-                OutputStream os = conn.getOutputStream();
-                os.write(json.getBytes("UTF-8"));
-                os.close();
-                conn.getResponseCode();
-            } catch (Exception ignored) {}
-        }).start();
-    }
-
-    private void startPolling() {
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                runOnUiThread(() -> updatePolicyAndUI());
-                checkServerState();
-                handler.postDelayed(this, 3000);
-            }
-        }, 3000);
-    }
-
-    private void checkServerState() {
-        new Thread(() -> {
-            try {
-                // 1. コマンド確認
-                String cmd = fetchJsonString(DB_URL + "/devices/" + deviceId + "/command.json");
-                if (cmd != null) {
-                    if ("lock".equals(cmd)) {
-                        isManualLocked = true;
-                        runOnUiThread(() -> updatePolicyAndUI());
-                        putJsonString(DB_URL + "/devices/" + deviceId + "/command.json", "\"none\"");
-                    } else if ("unlock".equals(cmd)) {
-                        isManualLocked = false;
-                        runOnUiThread(() -> updatePolicyAndUI());
-                        putJsonString(DB_URL + "/devices/" + deviceId + "/command.json", "\"none\"");
-                    } else if ("wipe".equals(cmd)) {
-                        putJsonString(DB_URL + "/devices/" + deviceId + "/command.json", "\"none\"");
-                        if (dpm.isAdminActive(adminComponent)) {
-                            dpm.wipeData(0);
-                        }
-                    }
-                }
-
-                // 2. 許可アプリ確認
-                String apps = fetchJsonString(DB_URL + "/devices/" + deviceId + "/allowed_apps.json");
-                if (apps != null && !"null".equals(apps)) {
-                    loadAllowedApps(apps);
-                }
-
-                // 3. メッセージ確認
-                String msg = fetchJsonString(DB_URL + "/devices/" + deviceId + "/message.json");
-                if (msg != null && !"null".equals(msg) && !msg.isEmpty()) {
-                    putJsonString(DB_URL + "/devices/" + deviceId + "/message.json", "null");
-                    runOnUiThread(() -> {
-                        new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("📢 管理者からのメッセージ")
-                            .setMessage(msg)
-                            .setPositiveButton("確認", null)
-                            .show();
-                    });
-                }
-            } catch (Exception e) { e.printStackTrace(); }
-        }).start();
-    }
-
-    private String fetchJsonString(String urlStr) {
-        try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
