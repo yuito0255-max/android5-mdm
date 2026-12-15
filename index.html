@@ -3,95 +3,199 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>My MDM 管理コンソール</title>
+  <title>School MDM Pro - 統合管理コンソール</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; color: #222; }
-    h1 { font-size: 22px; margin-bottom: 16px; }
-    .card { background: white; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-    .btn { padding: 12px 18px; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; color: white; margin-right: 8px; margin-top: 8px; }
-    .btn:active { opacity: 0.8; }
-    .btn-lock { background: #e53935; }
-    .btn-unlock { background: #43a047; }
-    .btn-qr { background: #1e88e5; width: 100%; }
-    .status { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; background: #e8f5e9; color: #2e7d32; margin-left: 8px; }
-    #qr-area { display: none; text-align: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid #eee; }
+    :root { --primary: #1a73e8; --danger: #d93025; --success: #188038; --warning: #f29900; --bg: #f1f3f4; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); margin: 0; padding: 0; color: #202124; }
+    header { background: #1e293b; color: white; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 4px rgba(0,0,0,0.15); }
+    header h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+    .badge-rule { background: #334155; font-size: 12px; padding: 4px 10px; border-radius: 20px; color: #93c5fd; }
+    .container { max-width: 900px; margin: 20px auto; padding: 0 16px; }
+    .panel { background: white; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .panel-title { font-size: 16px; font-weight: bold; margin: 0 0 14px 0; padding-bottom: 10px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+    .btn { padding: 10px 14px; border: none; border-radius: 8px; font-size: 13px; font-weight: bold; cursor: pointer; color: white; transition: 0.2s; display: inline-flex; align-items: center; gap: 4px; }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); }
+    .btn-danger { background: var(--danger); }
+    .btn-success { background: var(--success); }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-dark { background: #475569; }
+    .device-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin-bottom: 16px; background: #fff; }
+    .device-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+    .status-pill { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+    .status-normal { background: #e6f4ea; color: var(--success); }
+    .status-locked { background: #fce8e6; color: var(--danger); }
+    .action-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .app-selector { background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0; }
+    .app-selector label { display: inline-flex; align-items: center; margin-right: 14px; margin-bottom: 6px; font-size: 13px; cursor: pointer; }
+    .msg-box { display: flex; gap: 8px; margin-top: 10px; }
+    .msg-box input { flex: 1; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+    #qr-modal { display: none; text-align: center; padding: 20px; background: #f8fafc; border-radius: 8px; margin-top: 12px; }
   </style>
 </head>
 <body>
 
-  <h1>📱 MDM デバイス管理コンソール</h1>
+<header>
+  <h1>🏫 School MDM Pro</h1>
+  <span class="badge-rule">制限ルール: 24:00〜5:00 自動ロック / カメラ常時許可</span>
+</header>
 
-  <div class="card">
-    <button class="btn btn-qr" onclick="toggleQR()">＋ 新規端末追加用 QRコードを表示 / 非表示</button>
-    <div id="qr-area">
-      <p style="font-size: 14px; color: #555;">追加したいAndroid端末のカメラで読み取ってインストールしてください</p>
-      <img id="qr-img" src="" alt="QR Code" style="border: 1px solid #ddd; padding: 10px; border-radius: 8px; background: white;">
+<div class="container">
+  <!-- クイックアクションパネル -->
+  <div class="panel">
+    <div class="panel-title">
+      <span>📲 端末プロビジョニング（新規追加）</span>
+      <button class="btn btn-primary" onclick="toggleQR()">QRコードを表示 / 閉じる</button>
+    </div>
+    <p style="font-size: 13px; color: #5f6368; margin: 0;">新しいAndroid端末のカメラでQRコードを読み取り、MDM Agentをインストールして「常時ホーム」に設定すると自動登録されます。</p>
+    <div id="qr-modal">
+      <img id="qr-img" src="" alt="Enrollment QR" style="border: 1px solid #ccc; padding: 10px; background: white; border-radius: 8px;">
+      <p style="font-size: 12px; color: #666; margin-top: 8px;">※インストール後、端末の「設定＞セキュリティ＞端末管理機能」を有効にしてください</p>
     </div>
   </div>
 
-  <div id="device-list">端末データを読み込み中...</div>
+  <!-- 管理対象デバイス一覧 -->
+  <div class="panel">
+    <div class="panel-title">
+      <span>💻 管理対象タブレット一覧 (<span id="device-count">0</span>台)</span>
+      <button class="btn btn-dark" onclick="loadDevices()">🔄 今すぐ更新</button>
+    </div>
+    <div id="device-list">データを読み込み中...</div>
+  </div>
+</div>
 
-  <script>
-    const DB_URL = "https://my-mdm-db-c0a95-default-rtdb" + ".firebaseio.com";
-    // ▼ ここにGoogleドライブのAPK共有リンクを貼り付けてください
-    const APK_URL = "https://drive.google.com/file/d/1mubJqsjk8jUcK23vo0lMayGn-8oH234r/view?usp=drivesdk";
+<script>
+  const DB_URL = "https://my-mdm-db-c0a95-default-rtdb" + ".firebaseio.com";
+  // ▼ ここにGoogleドライブのAPK共有リンクを貼り付けてください
+  const APK_URL = "https://drive.google.com/file/d/1mubJqsjk8jUcK23vo0lMayGn-8oH234r/view?usp=drivesdk";
 
-    function toggleQR() {
-      const area = document.getElementById("qr-area");
-      const img = document.getElementById("qr-img");
-      if (area.style.display === "none" || area.style.display === "") {
-        const qrApi = "https://qrserver.com" + "/v1/create-qr-code/?size=220x220&data=";
-        img.src = qrApi + encodeURIComponent(APK_URL);
-        area.style.display = "block";
-      } else {
-        area.style.display = "none";
-      }
+  // プリセットアプリ一覧（学校用）
+  const PRESET_APPS = [
+    { name: "📷 カメラ", pkg: "com.android.camera2,com.android.camera" },
+    { name: "🌐 ブラウザ", pkg: "com.android.browser,com.android.chrome" },
+    { name: "🧮 電卓", pkg: "com.android.calculator2" },
+    { name: "🖼️ ギャラリー", pkg: "com.android.gallery3d" },
+    { name: "⚙️ 設定(管理者用)", pkg: "com.android.settings" }
+  ];
+
+  function toggleQR() {
+    const modal = document.getElementById("qr-modal");
+    const img = document.getElementById("qr-img");
+    if (modal.style.display === "none" || modal.style.display === "") {
+      const qrApi = "https://qrserver.com" + "/v1/create-qr-code/?size=220x220&data=";
+      img.src = qrApi + encodeURIComponent(APK_URL);
+      modal.style.display = "block";
+    } else {
+      modal.style.display = "none";
     }
+  }
 
-    async function loadDevices() {
-      try {
-        const res = await fetch(DB_URL + "/devices.json");
-        const data = await res.json();
-        const list = document.getElementById("device-list");
-        list.innerHTML = "";
+  async function loadDevices() {
+    try {
+      const res = await fetch(DB_URL + "/devices.json");
+      const data = await res.json();
+      const list = document.getElementById("device-list");
+      list.innerHTML = "";
 
-        if (!data) {
-          list.innerHTML = "<div class='card'>登録されている端末はまだありません。</div>";
-          return;
-        }
+      if (!data) {
+        document.getElementById("device-count").innerText = "0";
+        list.innerHTML = "<p style='color:#666; font-size:14px;'>登録された端末はありません。</p>";
+        return;
+      }
 
-        for (const [id, info] of Object.entries(data)) {
-          const div = document.createElement("div");
-          div.className = "card";
-          div.innerHTML = `
-            <div style="margin-bottom: 8px;">
-              <strong style="font-size: 19px;">${info.model || "Android端末"}</strong>
-              <span class="status">${info.status || "online"}</span>
-              <div style="font-size: 12px; color: #666; margin-top: 4px;">端末ID: ${id}</div>
-            </div>
+      const entries = Object.entries(data);
+      document.getElementById("device-count").innerText = entries.length;
+
+      for (const [id, info] of entries) {
+        const isLocked = info.lock_state === "locked";
+        const currentAllowed = info.allowed_apps || "com.android.camera2,com.android.camera,com.android.calculator2,com.android.browser";
+
+        let checkboxesHtml = "";
+        PRESET_APPS.forEach((app, idx) => {
+          const checked = app.pkg.split(",").some(p => currentAllowed.includes(p)) ? "checked" : "";
+          checkboxesHtml += `<label><input type="checkbox" class="app-chk-${id}" value="${app.pkg}" ${checked}> ${app.name}</label>`;
+        });
+
+        const card = document.createElement("div");
+        card.className = "device-card";
+        card.innerHTML = `
+          <div class="device-header">
             <div>
-              <button class="btn btn-lock" onclick="sendCommand('${id}', 'lock')">🔒 画面ロック</button>
-              <button class="btn btn-unlock" onclick="sendCommand('${id}', 'unlock')">🔓 ロック解除</button>
+              <strong style="font-size: 18px;">${info.model || "Android Tablet"}</strong>
+              <div style="font-size: 12px; color: #64748b; margin-top: 2px;">ID: ${id} / 最終通信: ${info.last_seen || "オンライン"}</div>
             </div>
-          `;
-          list.appendChild(div);
-        }
-      } catch (e) {
-        document.getElementById("device-list").innerHTML = "<div class='card'>読み込みエラー: " + e + "</div>";
+            <span class="status-pill ${isLocked ? 'status-locked' : 'status-normal'}">
+              ${isLocked ? '🔒 ロック中' : '✅ 利用可能'}
+            </span>
+          </div>
+
+          <div class="action-grid">
+            <button class="btn btn-danger" onclick="sendCommand('${id}', 'lock')">🔒 強制ロック</button>
+            <button class="btn btn-success" onclick="sendCommand('${id}', 'unlock')">🔓 ロック解除</button>
+            <button class="btn btn-warning" onclick="confirmWipe('${id}')">⚠️ 端末初期化(ワイプ)</button>
+          </div>
+
+          <div class="app-selector">
+            <div style="font-size: 12px; font-weight: bold; color: #475569; margin-bottom: 6px;">📌 生徒のホーム画面に許可するアプリ:</div>
+            ${checkboxesHtml}
+            <div style="margin-top: 6px;">
+              <button class="btn btn-primary" style="padding: 6px 12px; font-size: 12px;" onclick="saveAllowedApps('${id}')">アプリ制限を反映</button>
+            </div>
+          </div>
+
+          <div class="msg-box">
+            <input type="text" id="msg-input-${id}" placeholder="生徒の画面にメッセージを表示（例：作業を終了してください）">
+            <button class="btn btn-dark" onclick="sendMessage('${id}')">💬 送信</button>
+          </div>
+        `;
+        list.appendChild(card);
+      }
+    } catch (e) {
+      document.getElementById("device-list").innerHTML = "<p style='color:red;'>通信エラー: " + e + "</p>";
+    }
+  }
+
+  async function sendCommand(deviceId, cmd) {
+    await fetch(DB_URL + "/devices/" + deviceId + "/command.json", {
+      method: "PUT",
+      body: JSON.stringify(cmd)
+    });
+    alert("コマンド「" + cmd + "」を送信しました！");
+    setTimeout(loadDevices, 3500);
+  }
+
+  async function saveAllowedApps(deviceId) {
+    const chks = document.querySelectorAll(".app-chk-" + deviceId + ":checked");
+    const pkgs = Array.from(chks).map(c => c.value).join(",");
+    await fetch(DB_URL + "/devices/" + deviceId + "/allowed_apps.json", {
+      method: "PUT",
+      body: JSON.stringify(pkgs)
+    });
+    alert("許可アプリリストを更新しました！（3秒以内に生徒の画面に反映されます）");
+  }
+
+  async function sendMessage(deviceId) {
+    const input = document.getElementById("msg-input-" + deviceId);
+    const text = input.value.trim();
+    if (!text) return;
+    await fetch(DB_URL + "/devices/" + deviceId + "/message.json", {
+      method: "PUT",
+      body: JSON.stringify(text)
+    });
+    input.value = "";
+    alert("メッセージを送信しました！");
+  }
+
+  function confirmWipe(deviceId) {
+    if (confirm("【警告】本当にこの端末を初期化（工場出荷状態にリセット）しますか？\nすべてのデータが消去されます。")) {
+      if (confirm("最終確認：実行すると取り消せません。本当によろしいですか？")) {
+        sendCommand(deviceId, "wipe");
       }
     }
+  }
 
-    async function sendCommand(deviceId, cmd) {
-      await fetch(DB_URL + "/devices/" + deviceId + "/command.json", {
-        method: "PUT",
-        body: JSON.stringify(cmd)
-      });
-      const label = cmd === "lock" ? "🔒 ロック指令" : "🔓 ロック解除指令";
-      alert(label + "を送信しました！（3秒以内に反映されます）");
-    }
-
-    loadDevices();
-    setInterval(loadDevices, 5000);
-  </script>
+  loadDevices();
+  setInterval(loadDevices, 8000);
+</script>
 </body>
 </html>
