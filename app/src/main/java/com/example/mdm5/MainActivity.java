@@ -37,6 +37,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -69,10 +70,10 @@ public class MainActivity extends Activity {
     private String singleAppPkg = "";
     private String lastAppsCsv = "";
 
-    private static final String[] BLOCKED_KEYWORDS = new String[]{
+    private static final List<String> BLOCKED_KEYWORDS = Arrays.asList(
         "youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com",
         "tiktok.com", "nicovideo.jp", "twitch.tv", "game", "manga", "2ch", "5ch"
-    };
+    );
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
